@@ -45,8 +45,16 @@ const VIEWS = {
 
 let activeView = VIEWS.MAIN;
 let cursor = { main: 0, strategy: 0, asset: 0, size: 0 };
-let pressCount = 0;
-let lastPressTime = 0;
+
+const exitApp = () => {
+  // FIXED: issue #5
+  engine.stop();
+  if (process.stdin.isTTY) {
+    process.stdin.setRawMode(false);
+  }
+  process.stdin.pause();
+  process.exit(0);
+};
 
 readline.emitKeypressEvents(process.stdin);
 if (process.stdin.isTTY) process.stdin.setRawMode(true);
@@ -54,34 +62,46 @@ if (process.stdin.isTTY) process.stdin.setRawMode(true);
 process.stdin.on('keypress', (ch, key) => {
   if (!key) return;
 
-  pressCount++;
+  // FIXED: issue #4
 
-  if (pressCount > 3 && pressCount < 7) return;
-
-  const now = Date.now();
-  if (now - lastPressTime < 150) return;
-  lastPressTime = now;
+  if (key.ctrl && key.name === 'c') {
+    exitApp(); // FIXED: issue #5
+  }
 
   if (key.name === 'q' && !key.ctrl) {
-    engine.stop();
-    process.exit(0);
+    exitApp(); // FIXED: issue #5
+  }
+
+  const drawFunctions = {
+    [VIEWS.MAIN]: drawMain,
+    [VIEWS.STRATEGY]: drawStrategy,
+    [VIEWS.ASSET]: drawAsset,
+    [VIEWS.SIZE]: drawSize
+  };
+
+  const menu = MENUS[activeView];
+  if (menu) {
+    if (key.name === 'up') {
+      // FIXED: issue #1
+      cursor[activeView] = (cursor[activeView] - 1 + menu.length) % menu.length;
+      drawFunctions[activeView]();
+      return;
+    } else if (key.name === 'down') {
+      // FIXED: issue #1
+      cursor[activeView] = (cursor[activeView] + 1) % menu.length;
+      drawFunctions[activeView]();
+      return;
+    }
   }
 
   if (activeView === VIEWS.MAIN) {
-    if (key.name === 'up') {
-      cursor.main = (cursor.main - 1 + 5) % 5;
-      drawMain();
-    } else if (key.name === 'down') {
-      cursor.main = (cursor.main + 1) % 5;
-      drawMain();
-    } else if (key.name === 'return') {
+    if (key.name === 'return' || key.name === 'enter') { // FIXED: issue #2
       if (cursor.main === 0) {
         activeView = VIEWS.STRATEGY;
         cursor.strategy = 0;
         drawStrategy();
       } else if (cursor.main === 1) {
-        engine.stop();
-        process.exit(0);
+        exitApp(); // FIXED: issue #5
       } else if (cursor.main === 2) {
         console.clear();
         console.log('SETTINGS\n[ESC] back');
@@ -99,15 +119,9 @@ process.stdin.on('keypress', (ch, key) => {
   } else if (activeView === VIEWS.STRATEGY) {
     if (key.name === 'escape') {
       activeView = VIEWS.MAIN;
-      cursor.main = 0;
+      // FIXED: issue #3
       drawMain();
-    } else if (key.name === 'up') {
-      cursor.strategy = (cursor.strategy - 1 + 4) % 4;
-      drawStrategy();
-    } else if (key.name === 'down') {
-      cursor.strategy = (cursor.strategy + 1) % 4;
-      drawStrategy();
-    } else if (key.name === 'return') {
+    } else if (key.name === 'return' || key.name === 'enter') { // FIXED: issue #2
       cursor.asset = 0;
       activeView = VIEWS.ASSET;
       drawAsset();
@@ -116,13 +130,7 @@ process.stdin.on('keypress', (ch, key) => {
     if (key.name === 'escape') {
       activeView = VIEWS.STRATEGY;
       drawStrategy();
-    } else if (key.name === 'up') {
-      cursor.asset = (cursor.asset - 1 + 10) % 10;
-      drawAsset();
-    } else if (key.name === 'down') {
-      cursor.asset = (cursor.asset + 1) % 10;
-      drawAsset();
-    } else if (key.name === 'return') {
+    } else if (key.name === 'return' || key.name === 'enter') { // FIXED: issue #2
       cursor.size = 0;
       activeView = VIEWS.SIZE;
       drawSize();
@@ -131,13 +139,7 @@ process.stdin.on('keypress', (ch, key) => {
     if (key.name === 'escape') {
       activeView = VIEWS.ASSET;
       drawAsset();
-    } else if (key.name === 'up') {
-      cursor.size = (cursor.size - 1 + 10) % 10;
-      drawSize();
-    } else if (key.name === 'down') {
-      cursor.size = (cursor.size + 1) % 10;
-      drawSize();
-    } else if (key.name === 'return') {
+    } else if (key.name === 'return' || key.name === 'enter') { // FIXED: issue #2
       activeView = VIEWS.VERIFY;
       drawVerify();
     }
@@ -145,19 +147,19 @@ process.stdin.on('keypress', (ch, key) => {
     if (key.name === 'escape') {
       activeView = VIEWS.SIZE;
       drawSize();
-    } else if (key.name === 'return') {
+    } else if (key.name === 'return' || key.name === 'enter') { // FIXED: issue #2
       activeView = VIEWS.RUNNING;
+      engine.start(); // FIXED: issue #2
       drawRunning();
     }
   } else if (activeView === VIEWS.RUNNING) {
     if (key.name === 'q') {
-      engine.stop();
-      process.exit(0);
+      exitApp(); // FIXED: issue #5
     }
   } else if (activeView === VIEWS.SETTINGS || activeView === VIEWS.HELP || activeView === VIEWS.ABOUT) {
     if (key.name === 'escape') {
       activeView = VIEWS.MAIN;
-      cursor.main = 0;
+      // FIXED: issue #3
       drawMain();
     }
   }
@@ -231,6 +233,5 @@ function drawRunning() {
 drawMain();
 
 process.on('SIGINT', () => {
-  engine.stop();
-  process.exit(0);
+  exitApp(); // FIXED: issue #5
 });
